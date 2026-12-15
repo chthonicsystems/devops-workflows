@@ -434,12 +434,14 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ needs.find-green-commit.outputs.sha }}
-          # Need fastlane/ + Gemfile* + iOS metadata for `deliver`
+          # Need fastlane/ + Gemfile* + app version + iOS metadata/screenshots for `deliver`
           sparse-checkout: |
             fastlane
             Gemfile
             Gemfile.lock
+            ${{ inputs.app-version-json-path }}
             ${{ inputs.asc-metadata-path }}
+            web/ios/screenshots
           sparse-checkout-cone-mode: false
 
       - name: Setup Ruby
@@ -469,6 +471,7 @@ jobs:
         env:
           APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
           APP_STORE_CONNECT_API_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+          APP_VERSION: ${{ needs.check-s3.outputs.version }}
         run: bundle exec fastlane ${{ inputs.release-lane }}
 
       - name: Summary
