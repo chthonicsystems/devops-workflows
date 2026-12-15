@@ -176,11 +176,13 @@ jobs:
       - name: Check if AAB already exists in S3
         id: check
         run: |
-          if aws s3 ls "s3://${{ env.AWS_ANDROID_BUCKET }}/v${{ steps.version.outputs.version }}/release.aab" 2>/dev/null; then
-            echo "✅ v${{ steps.version.outputs.version }} already in S3, skipping"
+          VERSION="${{ steps.version.outputs.version }}"
+          VERSION_CODE="${{ steps.version.outputs.versionCode }}"
+          if aws s3 ls "s3://${{ env.AWS_ANDROID_BUCKET }}/v${VERSION}/release-${VERSION_CODE}.aab" 2>/dev/null; then
+            echo "✅ v${VERSION} (${VERSION_CODE}) already in S3, skipping"
             echo "skip=true" >> "$GITHUB_OUTPUT"
           else
-            echo "🔨 v${{ steps.version.outputs.version }} not found, building"
+            echo "🔨 v${VERSION} (${VERSION_CODE}) not found, building"
             echo "skip=false" >> "$GITHUB_OUTPUT"
           fi
 
@@ -256,8 +258,13 @@ jobs:
         env:
           WORKING_DIR: ${{ inputs.working-directory }}
         run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          VERSION_CODE="${{ steps.version.outputs.versionCode }}"
           aws s3 cp "${WORKING_DIR}/android/app/build/outputs/bundle/release/app-release.aab" \
-            "s3://${{ env.AWS_ANDROID_BUCKET }}/v${{ steps.version.outputs.version }}/release.aab" \
+            "s3://${{ env.AWS_ANDROID_BUCKET }}/v${VERSION}/release-${VERSION_CODE}.aab" \
+            --content-type application/octet-stream
+          aws s3 cp "${WORKING_DIR}/android/app/build/outputs/bundle/release/app-release.aab" \
+            "s3://${{ env.AWS_ANDROID_BUCKET }}/v${VERSION}/release.aab" \
             --content-type application/octet-stream
           aws s3 cp "${WORKING_DIR}/android/app/build/outputs/bundle/release/app-release.aab" \
             "s3://${{ env.AWS_ANDROID_BUCKET }}/LATEST/release.aab" \
@@ -294,8 +301,10 @@ jobs:
         env:
           APP_VERSION_JSON: ${{ inputs.app-version-json-path }}
         run: |
-          VERSION=$(node -e "const d = require('./${APP_VERSION_JSON}'); console.log(d.latest);")
+          VERSION=$(node -e "const d=require('./${APP_VERSION_JSON}');const v=d[d.latest];console.log(v.android?.version||d.latest);")
+          VERSION_CODE=$(node -e "const d = require('./${APP_VERSION_JSON}'); const v = d[d.latest]; console.log(v.android?.versionCode || v.versionCode);")
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "versionCode=$VERSION_CODE" >> "$GITHUB_OUTPUT"
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
@@ -307,5 +316,6 @@ jobs:
       - name: Delete AAB from S3
         run: |
           echo "🧹 Cleaning up failed build artifact"
+          aws s3 rm "s3://${{ env.AWS_ANDROID_BUCKET }}/v${{ steps.version.outputs.version }}/release-${{ steps.version.outputs.versionCode }}.aab" || true
           aws s3 rm "s3://${{ env.AWS_ANDROID_BUCKET }}/v${{ steps.version.outputs.version }}/release.aab" || true
           aws s3 rm "s3://${{ env.AWS_ANDROID_BUCKET }}/LATEST/release.aab" || true
